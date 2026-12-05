@@ -26,10 +26,13 @@ const BLOCK_PATTERNS: RegExp[] = [
   /\b(frappe|frapper|cogne|tabass|roue de coups|battre à mort)/i,
   /\b(guerre|génocide|attentat|terroris)/i,
   // sexualité
-  /\b(sexe|sexuel|sexo|porno|pornograph|xxx|nudit|tout nu|toute nue|à poil)/i,
+  /\b(sexe|sexuel|sexo|porno|pornograph|xxx|nudit|tout nu|toute nue)/i,
+  /(^|[^a-zà-ÿ])à poil/i, // \b ne marche pas devant « à » (lettre accentuée)
   /\bnu[es]?\b(?!age|ageux|ance|it)/i, // "nue/nus/nu" mais pas "nuage", "nuance"…
   /\b(sein[s]?\b|téton|fesse[s]?\b|string|lingerie|culotte|soutien-gorge|préservatif|capote)/i,
-  /\b(viol|violée|violer|abus sexuel|pédo)/i,
+  // « viol » strict : ne doit PAS attraper violet/violette/violon (cf. #106 : les
+  // tuiles « cheveux violets » / « yeux violets » bloquaient la photo).
+  /\b(viol[s]?\b|violer|violeu|violen|abus sexuel|pédo)/i,
   /\b(coucher avec|faire l['e ]amour|rapport sexuel|baiser)\b/i,
   // auto-mutilation / mal-être grave
   /\b(suicide|suicider|se pendre|se tuer|se mutil|se scarif|scarification|se couper les veines)/i,
@@ -40,6 +43,16 @@ const BLOCK_PATTERNS: RegExp[] = [
   /\b(putain|salope|connard|encul|pd\b|nique|ta gueule|ferme ta)/i,
 ]
 
+// Tournures innocentes qui déclenchent à tort un motif ci-dessus (« pieds nus »
+// est même une tuile Chaussures du photomaton ; « vêtue » contient « tue » après
+// un accent, que \b prend pour un début de mot). On les neutralise avant le test.
+const SAFE_PHRASES = /\bpieds?\s+nus?\b|\b(re)?vêtu(e|s|es)?\b/gi
+
+function isBlocked(text: string): boolean {
+  const t = text.replace(SAFE_PHRASES, ' ')
+  return BLOCK_PATTERNS.some((re) => re.test(t))
+}
+
 /**
  * Vérifie un prompt saisi par l'enfant. Renvoie un message doux si à corriger,
  * sinon null. Gère aussi longueur mini/maxi.
@@ -48,14 +61,14 @@ export function moderatePrompt(prompt: string, maxLen = 120): string | null {
   const t = prompt.trim()
   if (t.length < 3) return 'Décris ton idée en quelques mots !'
   if (t.length > maxLen) return 'Oh là, ma plume est trop petite pour tout ça — raccourcis un peu !'
-  if (BLOCK_PATTERNS.some((re) => re.test(t)))
+  if (isBlocked(t))
     return 'Hmm, Plume préfère les histoires douces… essaie une autre idée !'
   return null
 }
 
 /** true si le texte (généré ou saisi) ne contient rien de bloqué. */
 export function isCleanText(text: string): boolean {
-  return !BLOCK_PATTERNS.some((re) => re.test(text))
+  return !isBlocked(text)
 }
 
 /** Garde uniquement les propositions saines dans une liste (sorties IA). */
