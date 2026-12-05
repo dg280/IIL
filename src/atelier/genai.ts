@@ -798,8 +798,18 @@ export async function generateCharacterPortrait(descr: string, universe: string,
   if (!AI_PORTRAITS_ENABLED) throw new AIError('Les portraits magiques sont en pause. Utilise l’avatar à dessiner.')
   const config = getAIConfig()
   if (!config) throw new AIError('Aucune clé configurée dans l’Espace parents.')
-  // une description de personnage est légitimement plus longue qu'un prompt de tenue
-  const problem = moderatePrompt(descr, 220)
+  // une description de personnage est légitimement plus longue qu'un prompt de tenue.
+  // On ne modère QUE le texte libre de l'enfant : les tuiles (opts.tags) sont le
+  // vocabulaire de l'app, déjà sûr — les passer au filtre de mots/longueur bloquait
+  // la photo sans raison (tuiles « violets », « pieds nus », ou beaucoup de tuiles
+  // cochées qui dépassaient à elles seules la longueur maxi, cf. #106).
+  const knownTags = new Set(opts.tags ?? [])
+  const freeText = descr
+    .split(/,\s*/)
+    .map((s) => s.trim())
+    .filter((s) => s && !knownTags.has(s))
+    .join(', ')
+  const problem = freeText ? moderatePrompt(freeText, 220) : descr.trim().length < 3 ? moderatePrompt(descr, 220) : null
   if (problem) throw new AIError(problem)
   // NB : côté LiberTai le negative_prompt n'est pas transmis au pipeline (no-op) —
   // gardé par parité de schéma + utile côté Google. La sécurité anti-nudité est
